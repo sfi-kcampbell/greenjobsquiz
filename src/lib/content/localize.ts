@@ -22,6 +22,8 @@ export type SourceField = {
   label: string;
   text: string;
   rich: boolean;
+  /** An image: `text` is the English image's media id, and a translation is another media id. */
+  image?: boolean;
   /** Longest translation allowed (rich text: HTML length). */
   max: number;
 };
@@ -31,8 +33,8 @@ export const translationKey = (kind: TranslationKind, id: number, field: string)
 /** Every translatable English text in the content, in the order an admin reads the quiz. */
 export function sourceFields(content: QuizContent): SourceField[] {
   const out: SourceField[] = [];
-  const add = (kind: TranslationKind, id: number, group: string, field: string, label: string, text: string | null, rich: boolean, max: number) => {
-    if (text && text.trim()) out.push({ key: translationKey(kind, id, field), kind, group, field, label, text, rich, max });
+  const add = (kind: TranslationKind, id: number, group: string, field: string, label: string, text: string | null, rich: boolean, max: number, image = false) => {
+    if (text && text.trim()) out.push({ key: translationKey(kind, id, field), kind, group, field, label, text, rich, max, ...(image ? { image } : {}) });
   };
   add("quiz", 0, "Quiz", "title", "Title", content.title, false, 200);
   add("quiz", 0, "Quiz", "introHtml", "Introduction", content.introHtml, true, 20_000);
@@ -59,6 +61,9 @@ export function sourceFields(content: QuizContent): SourceField[] {
     for (const x of (content.subResponses ?? []).filter((x) => x.groupId === g.id)) {
       add("subresponse", x.id, group, "title", `“${x.title}”`, x.title, false, 120);
       add("subresponse", x.id, group, "descriptionHtml", `Text for “${x.title}”`, x.descriptionHtml, true, 10_000);
+      // A language can use its own image (e.g. one with text in it) and alt text; otherwise the English ones.
+      add("subresponse", x.id, group, "imageMediaId", `Image for “${x.title}”`, x.imageMediaId ?? null, false, 36, true);
+      if (x.imageMediaId) add("subresponse", x.id, group, "imageAlt", `Image description for “${x.title}”`, x.imageAlt ?? null, false, 300);
     }
   }
   return out;
@@ -104,6 +109,8 @@ export function localizeContent(content: QuizContent, locale: string | null | un
       ...x,
       title: tr("subresponse", x.id, "title", x.title),
       descriptionHtml: tr("subresponse", x.id, "descriptionHtml", x.descriptionHtml),
+      imageMediaId: x.imageMediaId ? tr("subresponse", x.id, "imageMediaId", x.imageMediaId) : null,
+      imageAlt: x.imageMediaId ? tr("subresponse", x.id, "imageAlt", x.imageAlt ?? null) : null,
     })),
   };
 }

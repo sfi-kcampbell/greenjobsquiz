@@ -188,7 +188,13 @@ export const FAQ: FaqSection[] = [
               few too: set how many per group in quiz settings → <Ui>Scoring</Ui>.
             </li>
             <li>
-              Click <Ui>Publish changes</Ui> to make them live. They can be translated in the <Ui>Translations</Ui> tab.
+              Each item can also have an image: choose it on the item&apos;s card, describe it, and pick where it sits
+              (above, left, right or below the text). Left and right take half the width on larger screens; on phones
+              the image goes above the text.
+            </li>
+            <li>
+              Click <Ui>Publish changes</Ui> to make them live. They can be translated in the <Ui>Translations</Ui> tab,
+              where a language can also have its own image.
             </li>
           </Steps>
         ),

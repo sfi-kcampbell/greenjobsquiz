@@ -26,7 +26,7 @@ import {
   translations,
 } from "@/lib/db/schema";
 import { DEFAULT_LOCALE, EXTRA_LOCALES, isLocale } from "@/lib/i18n/locales";
-import { MediaError, mediaUrl, storeMedia } from "@/lib/media/media";
+import { MediaError, mediaUrl, storeMedia, UUID_PATTERN } from "@/lib/media/media";
 import { sanitizeRichText } from "@/lib/sanitize/rich-text";
 import { ContentError } from "./errors";
 import { translationKey, type TranslationKind } from "./localize";
@@ -46,6 +46,7 @@ import {
   SLUG_MAX,
   SLUG_PATTERN,
   slugify,
+  IMAGE_ALIGNS,
   subResponseInput,
 } from "./validation";
 
@@ -164,6 +165,11 @@ const fileSchema = z
           title: z.string().trim().min(1).max(120),
           descriptionHtml: html,
           url: z.string().max(2000).nullable(),
+          /** An image (a key into `images`), its alt text and alignment. Older files: none. */
+          image: z
+            .object({ image: z.string(), alt: z.string().max(300).nullable(), align: z.enum(IMAGE_ALIGNS).default("top") })
+            .nullable()
+            .default(null),
           translations: itemTranslations,
         }),
       )
@@ -271,6 +277,9 @@ export async function exportQuiz(db: Executor, quizId: number): Promise<QuizFile
     ...trRows.map((r) => r.text),
   ]);
   if (quiz.bannerMediaId) ids.add(quiz.bannerMediaId);
+  // Sub-response images, and the per-language images that replace them (stored as bare media ids).
+  for (const x of subs) if (x.imageMediaId) ids.add(x.imageMediaId);
+  for (const r of trRows) if (r.key.endsWith(":imageMediaId") && UUID_PATTERN.test(r.text)) ids.add(r.text);
   const files = ids.size
     ? await db
         .select({ id: media.id, contentType: media.contentType, filename: media.filename, bytes: media.bytes })
@@ -355,6 +364,10 @@ export async function exportQuiz(db: Executor, quizId: number): Promise<QuizFile
       title: x.title,
       descriptionHtml: x.descriptionHtml,
       url: x.url,
+      image:
+        x.imageMediaId && files.some((f) => f.id === x.imageMediaId)
+          ? { image: x.imageMediaId, alt: x.imageAlt, align: x.imageAlign }
+          : null,
       translations: trOf("subresponse", x.id),
     })),
     images: Object.fromEntries(
@@ -487,7 +500,13 @@ export async function importQuiz(
         for (const [field, raw] of Object.entries(fields)) {
           const source = english[field];
           if (!source || !(field in english)) continue;
-          const text = field.endsWith("Html") ? rich(raw) : raw.replace(/\s+/g, " ").trim();
+          // Images are media ids from the file: point them at the images just stored.
+          const text =
+            field === "imageMediaId"
+              ? (mediaMap.get(raw) ?? null)
+              : field.endsWith("Html")
+                ? rich(raw)
+                : raw.replace(/\s+/g, " ").trim();
           if (text) trRows.push({ quizId: quiz.id, locale, key: translationKey(kind, id, field), text, sourceHash: hashText(source) });
         }
       }
@@ -571,15 +590,40 @@ export async function importQuiz(
     }
     const subIds = new Map<string, number>();
     for (const [i, x] of file.subResponses.entries()) {
-      const parsed = subResponseInput.safeParse({ id: null, groupId: groupIds.get(x.group), title: x.title, descriptionHtml: rich(x.descriptionHtml), url: x.url ?? "" });
+      const image = x.image && mediaMap.get(x.image.image);
+      const parsed = subResponseInput.safeParse({
+        id: null,
+        groupId: groupIds.get(x.group),
+        title: x.title,
+        descriptionHtml: rich(x.descriptionHtml),
+        url: x.url ?? "",
+        imageMediaId: image || null,
+        imageAlt: image ? x.image!.alt : null,
+        imageAlign: x.image?.align ?? "top",
+      });
       if (!parsed.success) fail(`sub-response "${x.title}": ${parsed.error.issues[0].message}`);
       const v = parsed.data!;
       const [row] = await tx
         .insert(subResponses)
-        .values({ quizId: quiz.id, groupId: v.groupId, title: v.title, descriptionHtml: v.descriptionHtml, url: v.url, position: i })
+        .values({
+          quizId: quiz.id,
+          groupId: v.groupId,
+          title: v.title,
+          descriptionHtml: v.descriptionHtml,
+          url: v.url,
+          imageMediaId: v.imageMediaId,
+          imageAlt: v.imageAlt,
+          imageAlign: v.imageAlign,
+          position: i,
+        })
         .returning({ id: subResponses.id });
       subIds.set(x.key, row.id);
-      addTr("subresponse", row.id, { title: v.title, descriptionHtml: v.descriptionHtml }, x.translations);
+      addTr(
+        "subresponse",
+        row.id,
+        { title: v.title, descriptionHtml: v.descriptionHtml, imageMediaId: v.imageMediaId, imageAlt: v.imageMediaId ? v.imageAlt : null },
+        x.translations,
+      );
     }
     const links = responsesIn.flatMap((r) =>
       [...new Set(r.subResponses)].map((k, position) => ({ resultId: respIds.get(r.key)!, subResponseId: subIds.get(k)!, position })),

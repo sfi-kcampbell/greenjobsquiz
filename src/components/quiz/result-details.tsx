@@ -117,19 +117,44 @@ export function SubResponses({
   );
 }
 
+/**
+ * Where a job's image sits. The image comes first in the page, so on phones
+ * left and right both put it on top; from 768px wide (and in print) it moves
+ * beside the text at half width.
+ */
+const ALIGN_CLASSES: Record<SubResponseItem["imageAlign"], string> = {
+  top: "flex-col",
+  bottom: "flex-col",
+  left: "flex-col md:flex-row print:flex-row",
+  right: "flex-col md:flex-row-reverse print:flex-row-reverse",
+};
+
 /** A job as a full-width bar; one with text or a link opens to show them (chevron on the right). */
 function SubResponseRow({ item, locale }: { item: SubResponseItem; locale: string }) {
   const m = messagesFor(locale);
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const bar = "pltq-sub-response overflow-hidden rounded-lg border border-border bg-surface";
-  if (!item.descriptionHtml && !item.url) {
+  if (!item.descriptionHtml && !item.url && !item.image) {
     return (
       <li className={bar}>
         <span className="block px-4 py-2.5 font-medium">{item.title}</span>
       </li>
     );
   }
+  const image = item.image && (
+    // eslint-disable-next-line @next/next/no-img-element -- uploaded media, sized by the result payload
+    <img
+      src={item.image.url}
+      alt={item.image.alt}
+      width={item.image.width ?? undefined}
+      height={item.image.height ?? undefined}
+      loading="lazy"
+      className={`pltq-sub-response-image h-auto max-w-full rounded-md ${
+        item.imageAlign === "left" || item.imageAlign === "right" ? "w-full self-start md:w-1/2 md:shrink-0 print:w-1/2" : "w-auto self-start"
+      }`}
+    />
+  );
   return (
     <li className={`${bar} ${open ? "border-brand/40" : ""}`}>
       <button
@@ -151,20 +176,29 @@ function SubResponseRow({ item, locale }: { item: SubResponseItem; locale: strin
       </button>
       <div
         id={panelId}
-        className={`pltq-sub-response-details flex-col gap-2 border-t border-border px-4 py-3 ${open ? "flex" : "hidden print:flex"}`}
+        data-image-align={item.image ? item.imageAlign : undefined}
+        className={`pltq-sub-response-details gap-4 border-t border-border px-4 py-3 ${ALIGN_CLASSES[item.image ? item.imageAlign : "top"]} ${
+          open ? "flex" : "hidden print:flex"
+        }`}
       >
-        <RichHtml html={item.descriptionHtml} className="text-muted" />
-        {item.url && (
-          <p>
-            <a href={item.url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand underline underline-offset-4">
-              {m.learnMore}
-              <span className="sr-only">
-                : {item.title}
-                {m.opensInNewTab}
-              </span>
-            </a>
-          </p>
+        {item.imageAlign !== "bottom" && image}
+        {(item.descriptionHtml || item.url) && (
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <RichHtml html={item.descriptionHtml} className="text-muted" />
+            {item.url && (
+              <p>
+                <a href={item.url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand underline underline-offset-4">
+                  {m.learnMore}
+                  <span className="sr-only">
+                    : {item.title}
+                    {m.opensInNewTab}
+                  </span>
+                </a>
+              </p>
+            )}
+          </div>
         )}
+        {item.imageAlign === "bottom" && image}
       </div>
     </li>
   );

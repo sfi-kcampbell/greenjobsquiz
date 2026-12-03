@@ -8,7 +8,7 @@ import { CODE_MESSAGES, resolveCode } from "@/lib/content/quiz-codes";
 import { loadScoringBundle } from "@/lib/content/scoring-model";
 import { bundleFromContent, existingResultIds, getVersionById, latestVersion } from "@/lib/content/versions";
 import type { Database, Executor, Tx } from "@/lib/db/create";
-import { quizSessions, quizVersions, quizzes, results, submissionAnswers, submissions } from "@/lib/db/schema";
+import { media, quizSessions, quizVersions, quizzes, results, submissionAnswers, submissions } from "@/lib/db/schema";
 import { sanitizeRichText } from "@/lib/sanitize/rich-text";
 import { score, toPercentage, type Selection } from "@/lib/scoring/engine";
 import { PublicError } from "./errors";
@@ -570,8 +570,28 @@ export const shareOfMax = (raw: number, max: number) =>
   max > 0 ? Math.round(100 * Math.max(0, Math.min(1, raw / max))) : 0;
 
 /** Sub-responses as respondents get them: rich text sanitized, links opening in a new tab. */
-const publicSubResponses = (lists: SubResponseList): SubResponseList =>
-  lists.map((g) => ({ ...g, items: g.items.map((x) => ({ ...x, descriptionHtml: sanitizeRichText(x.descriptionHtml, { external: true }) })) }));
+async function publicSubResponses(db: Executor, lists: SubResponseList): Promise<SubResponseList> {
+  // Image sizes, so the page doesn't jump as they load.
+  const ids = [...new Set(lists.flatMap((g) => g.items.flatMap((x) => (x.image ? [x.image.url.slice("/media/".length)] : []))))];
+  const sizes = new Map<string, { width: number; height: number }>();
+  if (ids.length) {
+    for (const m of await db.select({ id: media.id, width: media.width, height: media.height }).from(media).where(inArray(media.id, ids))) {
+      sizes.set(m.id, { width: m.width, height: m.height });
+    }
+  }
+  return lists.map((g) => ({
+    ...g,
+    items: g.items.map((x) => {
+      const size = x.image ? sizes.get(x.image.url.slice("/media/".length)) : undefined;
+      return {
+        ...x,
+        descriptionHtml: sanitizeRichText(x.descriptionHtml, { external: true }),
+        // An image deleted since publishing is left out.
+        image: x.image && size ? { ...x.image, ...size } : null,
+      };
+    }),
+  }));
+}
 
 /**
  * The token is the credential; unknown or revoked tokens look the same.
@@ -620,14 +640,14 @@ export async function getResultByShareToken(db: Executor, shareToken: string, op
       ctaLabel: c?.ctaLabel ?? null,
       percent: submission.rawSimilarity === null ? null : toPercentage(submission.rawSimilarity),
       raw: submission.rawSimilarity,
-      subResponses: latest && submission.resultId !== null ? publicSubResponses(subResponsesFor(latest.content, submission.resultId)) : [],
+      subResponses: latest && submission.resultId !== null ? await publicSubResponses(db, subResponsesFor(latest.content, submission.resultId)) : [],
     };
   }
   const limit = latest?.content.scoring.subResponseLimit ?? 3;
 
   const runnersUp = scores.isFallback
     ? []
-    : ranked.slice(1, 1 + runnersUpCount).map((r) => {
+    : await Promise.all(ranked.slice(1, 1 + runnersUpCount).map(async (r) => {
         const c = content.get(r.resultId);
         return {
           resultId: r.resultId,
@@ -638,9 +658,9 @@ export async function getResultByShareToken(db: Executor, shareToken: string, op
           ctaLabel: c?.ctaLabel ?? null,
           percent: toPercentage(r.raw),
           raw: r.raw,
-          subResponses: latest ? publicSubResponses(subResponsesFor(latest.content, r.resultId, limit)) : [],
+          subResponses: latest ? await publicSubResponses(db, subResponsesFor(latest.content, r.resultId, limit)) : [],
         };
-      });
+      }));
 
   return {
     quiz: { id: quiz.id, title: t[translationKey("quiz", 0, "title")] || quiz.title, slug: quiz.slug, deliveryMode: quiz.deliveryMode },

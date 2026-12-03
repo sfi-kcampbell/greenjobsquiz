@@ -581,9 +581,17 @@ export const subResponses = pgTable(
     /** Rich text, sanitized when saved. */
     descriptionHtml: text(),
     url: text(),
+    /** Optional image shown with the text when the item is opened. */
+    imageMediaId: uuid().references((): AnyPgColumn => media.id, { onDelete: "set null" }),
+    imageAlt: text(),
+    /** Where the image sits next to the text; left/right become top on phones. */
+    imageAlign: text().$type<"left" | "right" | "top" | "bottom">().notNull().default("top"),
     position: integer().notNull().default(0),
   },
-  (t) => [index("sub_responses_quiz_group").on(t.quizId, t.groupId, t.position)],
+  (t) => [
+    index("sub_responses_quiz_group").on(t.quizId, t.groupId, t.position),
+    check("sub_responses_image_align_valid", sql`${t.imageAlign} in ('left', 'right', 'top', 'bottom')`),
+  ],
 );
 
 /** Which sub-responses a response lists, in its own order (many-to-many). */
