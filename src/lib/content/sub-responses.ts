@@ -7,6 +7,7 @@
 import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { Database, Executor, Tx } from "@/lib/db/create";
 import { resultSubResponses, results, subResponseGroups, subResponses } from "@/lib/db/schema";
+import { getMediaMeta } from "@/lib/media/media";
 import { sanitizeRichText } from "@/lib/sanitize/rich-text";
 import { ContentError, pgError, PG_UNIQUE_VIOLATION } from "./errors";
 import { bumpStructureVersion, lockQuiz } from "./quizzes";
@@ -14,6 +15,7 @@ import {
   MAX_SUB_RESPONSE_GROUPS,
   MAX_SUB_RESPONSES,
   MAX_SUB_RESPONSES_PER_RESPONSE,
+  type ImageAlign,
   type SubResponseGroupInput,
   type SubResponseInput,
 } from "./validation";
@@ -24,6 +26,9 @@ export type SubResponseView = {
   groupId: number;
   title: string;
   descriptionHtml: string | null;
+  imageMediaId: string | null;
+  imageAlt: string | null;
+  imageAlign: ImageAlign;
   url: string | null;
   position: number;
   /** The responses that list it, in response order. */
@@ -57,6 +62,9 @@ export async function listSubResponses(db: Executor, quizId: number): Promise<Su
       groupId: r.groupId,
       title: r.title,
       descriptionHtml: r.descriptionHtml,
+      imageMediaId: r.imageMediaId,
+      imageAlt: r.imageAlt,
+      imageAlign: r.imageAlign,
       url: r.url,
       position: r.position,
       usedBy: links.filter((l) => l.subResponseId === r.id).map(({ id, title }) => ({ id, title })),
@@ -141,7 +149,18 @@ export async function saveSubResponse(db: Database, quizId: number, input: SubRe
   return db.transaction(async (tx) => {
     await lockQuiz(tx, quizId);
     await assertGroup(tx, quizId, input.groupId);
-    const values = { groupId: input.groupId, title: input.title, descriptionHtml: sanitizeRichText(input.descriptionHtml), url: input.url };
+    if (input.imageMediaId && !(await getMediaMeta(tx, input.imageMediaId))) {
+      throw new ContentError("invalid", "That image is no longer available. Upload it again.", "imageMediaId");
+    }
+    const values = {
+      groupId: input.groupId,
+      title: input.title,
+      descriptionHtml: sanitizeRichText(input.descriptionHtml),
+      url: input.url,
+      imageMediaId: input.imageMediaId,
+      imageAlt: input.imageMediaId ? input.imageAlt : null,
+      imageAlign: input.imageAlign,
+    };
     let id: number;
     if (input.id === null) {
       const [{ n }] = await tx.select({ n: count() }).from(subResponses).where(eq(subResponses.quizId, quizId));

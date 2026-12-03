@@ -270,3 +270,11 @@ Each result's share link has a 1200×630 PNG card at `/quiz-result/{token}/card`
 - **Publishing:** the setting is versioned like the rest of a question.
 - **API:** public questions include `columns`.
 
+## Sub-response images
+
+- **The image:** each sub-response can have one, set in its card in the Sub-responses tab, along with alt text and a position: above, left of, right of or below the text.
+- **Sizing:** left and right take half the width from 768px wide. On phones the image goes above the text.
+- **Translations:** in the Translations tab, a language can have its own image and alt text. Otherwise the English image is shown.
+- **Where it shows:** the image appears when a respondent opens the item on the result.
+- **API:** items include `image` (`url`, `alt`, `width`, `height`) and `imageAlign`.
+

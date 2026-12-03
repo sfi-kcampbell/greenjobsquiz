@@ -253,6 +253,9 @@ export type ResponseDetailsInput = z.infer<typeof responseDetailsInput>;
 /* ----------------------------- Sub-responses ---------------------------- */
 
 export const MAX_SUB_RESPONSE_GROUPS = 20;
+/** Where a sub-response's image sits next to its text. */
+export const IMAGE_ALIGNS = ["top", "left", "right", "bottom"] as const;
+export type ImageAlign = (typeof IMAGE_ALIGNS)[number];
 export const MAX_SUB_RESPONSES = 500;
 export const MAX_SUB_RESPONSES_PER_RESPONSE = 50;
 
@@ -268,6 +271,21 @@ export const subResponseInput = z.object({
   title: z.string().trim().min(1, "Enter a title.").max(120, "Keep the title under 120 characters."),
   /** Rich text (sanitized when saved). */
   descriptionHtml: richText,
+  /** An uploaded image (media id), its alt text ("" for decorative) and where it sits. */
+  imageMediaId: z
+    .string()
+    .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, "Upload the image again.")
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  imageAlt: z
+    .string()
+    .trim()
+    .max(300, "Keep the description under 300 characters.")
+    .nullable()
+    .optional()
+    .transform((v) => v || null),
+  imageAlign: z.enum(IMAGE_ALIGNS).default("top"),
   url: z
     .string()
     .trim()

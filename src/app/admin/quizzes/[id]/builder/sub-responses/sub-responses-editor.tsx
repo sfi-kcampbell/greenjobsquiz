@@ -8,6 +8,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLatest, useSortSensors, useUnsavedChangesWarning } from "@/components/builder/hooks";
 import { RichTextEditor } from "@/components/rich-text-editor";
+import { ACCEPTED_IMAGE_TYPES, uploadImage } from "@/components/upload-image";
 import type { ActionResult } from "@/lib/content/action-result";
 import type { SubResponseGroupView, SubResponseView } from "@/lib/content/sub-responses";
 import {
@@ -24,7 +25,18 @@ const field = "w-full rounded-md border border-border bg-surface px-2 py-1.5";
 const smallButton = "rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-border/40 disabled:opacity-40";
 const handle = "cursor-grab rounded px-2 py-1 text-muted hover:bg-border/40 disabled:cursor-not-allowed disabled:opacity-40";
 
-type Draft = { key: string; id: number | null; groupId: number; title: string; descriptionHtml: string; url: string };
+type Align = "top" | "left" | "right" | "bottom";
+type Draft = {
+  key: string;
+  id: number | null;
+  groupId: number;
+  title: string;
+  descriptionHtml: string;
+  url: string;
+  imageMediaId: string | null;
+  imageAlt: string;
+  imageAlign: Align;
+};
 const keyOf = (id: number) => `s${id}`;
 const toDraft = (x: SubResponseView): Draft => ({
   key: keyOf(x.id),
@@ -33,9 +45,25 @@ const toDraft = (x: SubResponseView): Draft => ({
   title: x.title,
   descriptionHtml: x.descriptionHtml ?? "",
   url: x.url ?? "",
+  imageMediaId: x.imageMediaId,
+  imageAlt: x.imageAlt ?? "",
+  imageAlign: x.imageAlign,
 });
 const same = (a: Draft, b: Draft) =>
-  a.groupId === b.groupId && a.title === b.title && a.descriptionHtml === b.descriptionHtml && a.url === b.url;
+  a.groupId === b.groupId &&
+  a.title === b.title &&
+  a.descriptionHtml === b.descriptionHtml &&
+  a.url === b.url &&
+  a.imageMediaId === b.imageMediaId &&
+  a.imageAlt === b.imageAlt &&
+  a.imageAlign === b.imageAlign;
+
+const ALIGN_OPTIONS: { value: Align; label: string }[] = [
+  { value: "top", label: "Above the text" },
+  { value: "left", label: "Left of the text" },
+  { value: "right", label: "Right of the text" },
+  { value: "bottom", label: "Below the text" },
+];
 
 /** Which cards are open survives reloads within the tab (sessionStorage), like the Questions tab. */
 const openKey = (quizId: number) => `pltq:subresponses-open:${quizId}`;
@@ -370,7 +398,7 @@ export function SubResponsesEditor({
                 type="button"
                 onClick={() => {
                   const key = `new-${Date.now()}`;
-                  setDrafts((ds) => ({ ...ds, [key]: { key, id: null, groupId: selected.id, title: "", descriptionHtml: "", url: "" } }));
+                  setDrafts((ds) => ({ ...ds, [key]: { key, id: null, groupId: selected.id, title: "", descriptionHtml: "", url: "", imageMediaId: null, imageAlt: "", imageAlign: "top" } }));
                   setOpen((s) => new Set([...s, key]));
                   setFilter("");
                   requestAnimationFrame(() => document.getElementById(`sr-title-${key}`)?.focus());
@@ -637,6 +665,7 @@ function ItemCard({
               />
               {err("url")}
             </div>
+            <ImageField draft={draft} quizId={quizId} label={label} error={errors.imageMediaId} onChange={set} />
           </div>
           {saved && (
             <p className="text-muted">
@@ -671,3 +700,102 @@ function ItemCard({
     </li>
   );
 }
+
+/** An optional image for the item: upload or replace, describe, and choose where it sits. */
+function ImageField({
+  draft,
+  quizId,
+  label,
+  error,
+  onChange,
+}: {
+  draft: Draft;
+  quizId: number;
+  label: string;
+  error?: string;
+  onChange: (patch: Partial<Draft>) => void;
+}) {
+  const [upload, setUpload] = useState<{ busy?: boolean; error?: string }>({});
+  const id = (f: string) => `sr-${f}-${draft.key}`;
+  async function choose(file: File | undefined) {
+    if (!file) return;
+    setUpload({ busy: true });
+    try {
+      const up = await uploadImage(file, quizId);
+      onChange({ imageMediaId: up.id });
+      setUpload({});
+    } catch (e) {
+      setUpload({ error: (e as Error).message });
+    }
+  }
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-md border border-border p-3 md:col-span-2">
+      <legend className="px-1 font-medium">Image (optional)</legend>
+      <div className="flex flex-wrap items-start gap-4">
+        {draft.imageMediaId && (
+          // eslint-disable-next-line @next/next/no-img-element -- admin preview of an uploaded image
+          <img src={`/media/${draft.imageMediaId}`} alt="" className="h-24 w-auto max-w-48 rounded-md border border-border object-contain" />
+        )}
+        <div className="flex flex-col gap-1">
+          <label htmlFor={id("image")}>{draft.imageMediaId ? "Replace image" : "Choose image"}</label>
+          <input
+            id={id("image")}
+            type="file"
+            accept={ACCEPTED_IMAGE_TYPES}
+            onChange={(e) => {
+              void choose(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+            aria-describedby={id("image-status")}
+          />
+          <p id={id("image-status")} role="status" className={upload.error || error ? "text-danger" : "text-muted"}>
+            {upload.busy ? "Uploading…" : (upload.error ?? error ?? "PNG, JPEG, WebP or GIF, up to 2 MB.")}
+          </p>
+          {draft.imageMediaId && (
+            <button type="button" onClick={() => onChange({ imageMediaId: null, imageAlt: "" })} className={`${smallButton} w-fit text-danger`}>
+              Remove image<span className="sr-only"> from {label}</span>
+            </button>
+          )}
+        </div>
+      </div>
+      {draft.imageMediaId && (
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <label htmlFor={id("image-alt")}>Description (alt text)</label>
+            <input
+              id={id("image-alt")}
+              value={draft.imageAlt}
+              maxLength={300}
+              onChange={(e) => onChange({ imageAlt: e.target.value })}
+              aria-describedby={id("image-alt-hint")}
+              className={field}
+            />
+            <p id={id("image-alt-hint")} className="text-xs text-muted">
+              What the image shows, for people using screen readers. Leave empty if it&apos;s only decoration.
+            </p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={id("image-align")}>Position</label>
+            <select
+              id={id("image-align")}
+              value={draft.imageAlign}
+              onChange={(e) => onChange({ imageAlign: e.target.value as Align })}
+              aria-describedby={id("image-align-hint")}
+              className={field}
+            >
+              {ALIGN_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <p id={id("image-align-hint")} className="text-xs text-muted">
+              Left and right take half the width on larger screens; on phones the image goes above the text.
+            </p>
+          </div>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+

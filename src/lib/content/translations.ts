@@ -8,6 +8,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Database, Executor } from "@/lib/db/create";
 import { quizzes, translations } from "@/lib/db/schema";
 import { DEFAULT_LOCALE, EXTRA_LOCALES, isLocale } from "@/lib/i18n/locales";
+import { getMediaMeta } from "@/lib/media/media";
 import { sanitizeRichText } from "@/lib/sanitize/rich-text";
 import { ContentError } from "./errors";
 import { sourceFields, type SourceField, type Translations } from "./localize";
@@ -72,6 +73,10 @@ export async function saveTranslations(
     if (!f) throw new ContentError("invalid", "Some fields no longer exist. Reload the page and try again.");
     const text = f.rich ? sanitizeRichText(e.text.trim()) ?? "" : e.text.replace(/\s+/g, " ").trim();
     if (text.length > f.max) throw new ContentError("invalid", `${f.group} → ${f.label}: keep it under ${f.max.toLocaleString("en")} characters.`);
+    // An image translation is another uploaded image's id.
+    if (f.image && text && !(await getMediaMeta(db, text))) {
+      throw new ContentError("invalid", `${f.group} → ${f.label}: that image is no longer available. Upload it again.`);
+    }
     if (text) upserts.push({ key: e.key, text, sourceHash: hashText(f.text) });
     else clears.push(e.key);
   }

@@ -37,7 +37,7 @@ import { listGroups, listSubResponses } from "./sub-responses";
 import type { ScoringBundle } from "./scoring-model";
 import type { Translations } from "./localize";
 import { readTranslations, replaceTranslations } from "./translations";
-import type { QuestionPart } from "./validation";
+import type { ImageAlign, QuestionPart } from "./validation";
 
 /* --------------------------------- Content -------------------------------- */
 
@@ -85,7 +85,18 @@ export type QuizContent = {
   /** Groups of sub-responses (headings such as "Jobs"), in order. */
   groups: { id: number; name: string; position: number }[];
   /** Items listed under responses, in group order then position. */
-  subResponses: { id: number; groupId: number; title: string; descriptionHtml: string | null; url: string | null; position: number }[];
+  subResponses: {
+    id: number;
+    groupId: number;
+    title: string;
+    descriptionHtml: string | null;
+    url: string | null;
+    /** Optional image (older versions: none). */
+    imageMediaId: string | null;
+    imageAlt: string | null;
+    imageAlign: ImageAlign;
+    position: number;
+  }[];
   /** Admins' translations (locale → "kind:id:field" → text); see ./localize. Older versions: none. */
   translations: Translations;
 };
@@ -144,7 +155,17 @@ export async function readWorkingContent(db: Executor, quizId: number): Promise<
       subResponseIds: links.filter((l) => l.resultId === r.id).map((l) => l.subResponseId),
     })),
     groups: groups.map(({ id, name, position }) => ({ id, name, position })),
-    subResponses: subs.map(({ id, groupId, title, descriptionHtml, url, position }) => ({ id, groupId, title, descriptionHtml, url, position })),
+    subResponses: subs.map(({ id, groupId, title, descriptionHtml, url, imageMediaId, imageAlt, imageAlign, position }) => ({
+      id,
+      groupId,
+      title,
+      descriptionHtml,
+      url,
+      imageMediaId,
+      imageAlt,
+      imageAlign,
+      position,
+    })),
     translations: {},
   };
   content.translations = await readTranslations(db, quizId, content);
@@ -305,7 +326,15 @@ export function diffContent(from: QuizContent, to: QuizContent): string[] {
   for (const x of to.subResponses ?? []) {
     const old = fs.get(x.id);
     if (!old) out.push(`Added sub-response ${quote(x.title)}`);
-    else if (old.title !== x.title || old.descriptionHtml !== x.descriptionHtml || old.url !== x.url || old.groupId !== x.groupId) {
+    else if (
+      old.title !== x.title ||
+      old.descriptionHtml !== x.descriptionHtml ||
+      old.url !== x.url ||
+      old.groupId !== x.groupId ||
+      (old.imageMediaId ?? null) !== (x.imageMediaId ?? null) ||
+      (old.imageAlt ?? null) !== (x.imageAlt ?? null) ||
+      (old.imageAlign ?? "top") !== (x.imageAlign ?? "top")
+    ) {
       out.push(`Edited sub-response ${quote(x.title)}`);
     }
   }
@@ -340,7 +369,12 @@ function asVersion(row: typeof quizVersions.$inferSelect): VersionRow {
       questions: content.questions.map((q) => ({ ...q, part: q.part ?? "scored", columns: q.columns ?? 1 })),
       responses: content.responses.map((r) => ({ ...r, subResponseIds: r.subResponseIds ?? [] })),
       groups: content.groups ?? [],
-      subResponses: content.subResponses ?? [],
+      subResponses: (content.subResponses ?? []).map((x) => ({
+        ...x,
+        imageMediaId: x.imageMediaId ?? null,
+        imageAlt: x.imageAlt ?? null,
+        imageAlign: x.imageAlign ?? "top",
+      })),
       translations: content.translations ?? {},
     },
   };
@@ -570,7 +604,16 @@ export async function restoreToDraft(db: Database, quizId: number, number: numbe
       if (!done.length) await tx.insert(subResponseGroups).overridingSystemValue().values({ id: g.id, quizId, ...values });
     }
     for (const x of c.subResponses) {
-      const values = { groupId: x.groupId, title: x.title, descriptionHtml: x.descriptionHtml, url: x.url, position: x.position };
+      const values = {
+        groupId: x.groupId,
+        title: x.title,
+        descriptionHtml: x.descriptionHtml,
+        url: x.url,
+        imageMediaId: x.imageMediaId ?? null,
+        imageAlt: x.imageAlt ?? null,
+        imageAlign: x.imageAlign ?? "top",
+        position: x.position,
+      };
       const done = await tx.update(subResponses).set(values).where(and(eq(subResponses.id, x.id), eq(subResponses.quizId, quizId))).returning({ id: subResponses.id });
       if (!done.length) await tx.insert(subResponses).overridingSystemValue().values({ id: x.id, quizId, ...values });
     }

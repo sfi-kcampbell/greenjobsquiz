@@ -720,6 +720,16 @@ allowed origins in Settings, and the default allows all.
   `quizzes.sub_response_limit` per group (0–20, default 3). They're taken from the latest version in
   the respondent's language.
 
+### Sub-response images
+
+- **Columns:** `sub_responses.image_media_id`, `image_alt` and `image_align` (top, left, right or
+  bottom).
+- **Layout:** left and right sit beside the text at 50% width from 768px; on phones the image goes on
+  top.
+- **Translations:** `subresponse:id:imageMediaId` holds a media id, and `subresponse:id:imageAlt`
+  holds the alt text.
+- **Copies:** quiz files carry the image and any per-language images.
+
 ### Languages
 
 - **Source language:** English. A quiz offers extra languages (`quizzes.languages`, live) from the

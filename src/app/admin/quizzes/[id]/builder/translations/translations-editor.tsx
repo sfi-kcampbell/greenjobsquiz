@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { RichTextEditor } from "@/components/rich-text-editor";
+import { ACCEPTED_IMAGE_TYPES, uploadImage } from "@/components/upload-image";
 import type { EditorField } from "@/lib/content/translations";
 import { saveTranslationsAction } from "./actions";
 
@@ -96,7 +97,10 @@ export function TranslationsEditor({
                 <div key={f.key} className="grid gap-3 md:grid-cols-2">
                   <div className="flex flex-col gap-1 text-sm">
                     <span className="font-medium">{f.label} (English)</span>
-                    {f.rich ? (
+                    {f.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- admin preview of the English image
+                      <img src={`/media/${f.text}`} alt="" className="h-24 w-auto max-w-48 rounded-md border border-dashed border-border object-contain" />
+                    ) : f.rich ? (
                       <div className="rich-text rounded-md border border-dashed border-border bg-background px-3 py-2" dangerouslySetInnerHTML={{ __html: f.text }} />
                     ) : (
                       <p className="rounded-md border border-dashed border-border bg-background px-2 py-1.5">{f.text}</p>
@@ -109,7 +113,9 @@ export function TranslationsEditor({
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Needs review</span>
                       )}
                     </label>
-                    {f.rich ? (
+                    {f.image ? (
+                      <TranslatedImage inputId={inputId} quizId={quizId} value={f.draft} onChange={(v) => edit(f.key, v)} languageName={languageName} />
+                    ) : f.rich ? (
                       <RichTextEditor id={inputId} label={`${f.label} (${languageName})`} value={f.draft} onChange={(html) => edit(f.key, html)} quizId={quizId} />
                     ) : f.max > 300 ? (
                       <textarea id={inputId} value={f.draft} maxLength={f.max} rows={2} onChange={(e) => edit(f.key, e.target.value)} className={plainInput} />
@@ -140,3 +146,59 @@ export function TranslationsEditor({
     </div>
   );
 }
+
+/** A language's own image (e.g. one with translated text in it); empty means the English image is used. */
+function TranslatedImage({
+  inputId,
+  quizId,
+  value,
+  onChange,
+  languageName,
+}: {
+  inputId: string;
+  quizId: number;
+  value: string;
+  onChange: (mediaId: string) => void;
+  languageName: string;
+}) {
+  const [upload, setUpload] = useState<{ busy?: boolean; error?: string }>({});
+  return (
+    <div className="flex flex-wrap items-start gap-3">
+      {value ? (
+        // eslint-disable-next-line @next/next/no-img-element -- admin preview of an uploaded image
+        <img src={`/media/${value}`} alt="" className="h-24 w-auto max-w-48 rounded-md border border-border object-contain" />
+      ) : (
+        <p className="text-muted">Using the English image.</p>
+      )}
+      <div className="flex flex-col gap-1">
+        <input
+          id={inputId}
+          type="file"
+          accept={ACCEPTED_IMAGE_TYPES}
+          aria-describedby={`${inputId}-status`}
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file) return;
+            setUpload({ busy: true });
+            try {
+              onChange((await uploadImage(file, quizId)).id);
+              setUpload({});
+            } catch (error) {
+              setUpload({ error: (error as Error).message });
+            }
+          }}
+        />
+        <p id={`${inputId}-status`} role="status" className={upload.error ? "text-danger" : "text-muted"}>
+          {upload.busy ? "Uploading…" : (upload.error ?? "")}
+        </p>
+        {value && (
+          <button type="button" onClick={() => onChange("")} className="w-fit text-brand underline underline-offset-4">
+            Use the English image<span className="sr-only"> for {languageName}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
