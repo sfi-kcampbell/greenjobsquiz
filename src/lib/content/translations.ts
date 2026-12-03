@@ -2,6 +2,9 @@
  * Admins' translations of a quiz (the working copy; published with versions).
  * English is the source. Each row remembers a hash of the English it was
  * translated from, so the editor can say when the English has changed since.
+ *
+ * A row with empty text means "use the original language": the admin chose to
+ * keep the English for that text, so it counts as done and is never stale.
  */
 import { createHash } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -17,7 +20,10 @@ import type { QuizContent } from "./versions";
 
 export const hashText = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 
-/** Translations for content's current fields (rows for deleted items or emptied English are left out). */
+/**
+ * Translations for content's current fields (rows for deleted items or emptied
+ * English are left out). "" means "use the original language".
+ */
 export async function readTranslations(db: Executor, quizId: number, content: QuizContent): Promise<Translations> {
   const rows = await db
     .select({ locale: translations.locale, key: translations.key, text: translations.text })
@@ -27,7 +33,7 @@ export async function readTranslations(db: Executor, quizId: number, content: Qu
   const keys = new Set(sourceFields(content).map((f) => f.key));
   const out: Translations = {};
   for (const r of rows) {
-    if (!keys.has(r.key) || !r.text.trim() || !isLocale(r.locale)) continue;
+    if (!keys.has(r.key) || (r.text !== "" && !r.text.trim()) || !isLocale(r.locale)) continue;
     (out[r.locale] ??= {})[r.key] = r.text;
   }
   return out;
@@ -37,6 +43,8 @@ export type EditorField = SourceField & {
   translation: string;
   /** Translated, but the English has changed since. */
   stale: boolean;
+  /** The admin chose to show the English in this language. */
+  keepOriginal: boolean;
 };
 
 /** Every translatable field with its translation in `locale` (for the Translations tab). */
@@ -48,29 +56,41 @@ export async function translationEditor(db: Executor, quizId: number, locale: st
   const byKey = new Map(rows.map((r) => [r.key, r]));
   return sourceFields(content).map((f) => {
     const row = byKey.get(f.key);
-    return { ...f, translation: row?.text ?? "", stale: Boolean(row?.text && row.sourceHash !== hashText(f.text)) };
+    return {
+      ...f,
+      translation: row?.text ?? "",
+      stale: Boolean(row?.text && row.sourceHash !== hashText(f.text)),
+      keepOriginal: row?.text === "",
+    };
   });
 }
 
 /**
  * Saves translations for some fields. An empty text removes the translation
- * (the field shows in English). Unknown keys are refused; rich text is
- * sanitized like the English.
+ * (the field shows in English, as missing); `keepOriginal` stores the choice
+ * to show the English. Unknown keys are refused; rich text is sanitized like
+ * the English.
  */
 export async function saveTranslations(
   db: Database,
   quizId: number,
   locale: string,
-  entries: { key: string; text: string }[],
+  entries: { key: string; text: string; keepOriginal?: boolean }[],
   content: QuizContent,
-): Promise<{ saved: number; cleared: number }> {
+): Promise<{ saved: number; cleared: number; kept: number }> {
   if (!isLocale(locale) || locale === DEFAULT_LOCALE) throw new ContentError("invalid", "That language isn't available.");
   const fields = new Map(sourceFields(content).map((f) => [f.key, f]));
   const upserts: { key: string; text: string; sourceHash: string }[] = [];
   const clears: string[] = [];
+  let kept = 0;
   for (const e of entries) {
     const f = fields.get(e.key);
     if (!f) throw new ContentError("invalid", "Some fields no longer exist. Reload the page and try again.");
+    if (e.keepOriginal) {
+      upserts.push({ key: e.key, text: "", sourceHash: hashText(f.text) });
+      kept++;
+      continue;
+    }
     const text = f.rich ? sanitizeRichText(e.text.trim()) ?? "" : e.text.replace(/\s+/g, " ").trim();
     if (text.length > f.max) throw new ContentError("invalid", `${f.group} → ${f.label}: keep it under ${f.max.toLocaleString("en")} characters.`);
     // An image translation is another uploaded image's id.
@@ -95,17 +115,17 @@ export async function saveTranslations(
         });
     }
   });
-  return { saved: upserts.length, cleared: clears.length };
+  return { saved: upserts.length - kept, cleared: clears.length, kept };
 }
 
-/** Makes the working translations match `content` (restore, import). Marked as up to date with its English. */
+/** Makes the working translations match `content` (restore, import). Marked as up to date with its English; "" stays "use the original". */
 export async function replaceTranslations(db: Executor, quizId: number, content: QuizContent): Promise<void> {
   await db.delete(translations).where(eq(translations.quizId, quizId));
   const fields = new Map(sourceFields(content).map((f) => [f.key, f]));
   const rows = Object.entries(content.translations ?? {}).flatMap(([locale, map]) =>
     isLocale(locale)
       ? Object.entries(map)
-          .filter(([key, text]) => fields.has(key) && text.trim())
+          .filter(([key, text]) => fields.has(key) && (text === "" || text.trim()))
           .map(([key, text]) => ({ quizId, locale, key, text, sourceHash: hashText(fields.get(key)!.text) }))
       : [],
   );
@@ -131,12 +151,20 @@ export async function setQuizLanguages(db: Executor, quizId: number, languages: 
   return offered;
 }
 
-/** Per language: how many of the draft's texts are translated, and how many need review. */
-export async function translationStatus(
-  db: Executor,
-  quizId: number,
-  content: QuizContent,
-): Promise<Record<string, { done: number; total: number; stale: number }>> {
+export type TranslationStatus = {
+  /** Translated or kept in the original language. */
+  done: number;
+  total: number;
+  /** Translated, but the English has changed since. */
+  stale: number;
+  /** Kept in the original language on purpose. */
+  kept: number;
+  /** Missing or needing review. */
+  pending: number;
+};
+
+/** Per language: how many of the draft's texts are done, and how many still need attention. */
+export async function translationStatus(db: Executor, quizId: number, content: QuizContent): Promise<Record<string, TranslationStatus>> {
   const fields = sourceFields(content);
   const rows = await db.select().from(translations).where(eq(translations.quizId, quizId));
   return Object.fromEntries(
@@ -144,13 +172,20 @@ export async function translationStatus(
       const mine = new Map(rows.filter((r) => r.locale === locale).map((r) => [r.key, r]));
       let done = 0;
       let stale = 0;
+      let kept = 0;
       for (const f of fields) {
         const row = mine.get(f.key);
-        if (!row?.text) continue;
+        if (!row) continue;
+        if (row.text === "") {
+          done++;
+          kept++;
+          continue;
+        }
+        if (!row.text.trim()) continue;
         done++;
         if (row.sourceHash !== hashText(f.text)) stale++;
       }
-      return [locale, { done, total: fields.length, stale }];
+      return [locale, { done, total: fields.length, stale, kept, pending: fields.length - done + stale }];
     }),
   );
 }

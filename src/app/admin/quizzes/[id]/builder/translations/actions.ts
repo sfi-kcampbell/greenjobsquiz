@@ -10,7 +10,7 @@ import { readWorkingContent } from "@/lib/content/versions";
 import { db } from "@/lib/db/client";
 import { isLocale, LOCALE_NAMES_EN } from "@/lib/i18n/locales";
 
-const entriesInput = z.array(z.object({ key: z.string().max(80), text: z.string().max(60_000) })).max(500);
+const entriesInput = z.array(z.object({ key: z.string().max(80), text: z.string().max(60_000), keepOriginal: z.boolean().optional() })).max(500);
 
 /** Saves some fields' translations; returns every field again (stale flags updated). */
 export async function saveTranslationsAction(
@@ -25,13 +25,13 @@ export async function saveTranslationsAction(
     if (!isLocale(locale)) throw new z.ZodError([]);
     const list = entriesInput.parse(entries);
     const content = await readWorkingContent(db, qid);
-    const { saved, cleared } = await saveTranslations(db, qid, locale, list, content);
+    const { saved, cleared, kept } = await saveTranslations(db, qid, locale, list, content);
     const name = LOCALE_NAMES_EN[locale];
     await recordAudit(db, staff, {
       scope: "quiz",
       action: "translation.save",
       quizId: qid,
-      summary: `Saved ${name} translations for ${group.slice(0, 120)} (${saved} saved${cleared ? `, ${cleared} cleared` : ""})`,
+      summary: `Saved ${name} translations for ${group.slice(0, 120)} (${saved} saved${kept ? `, ${kept} kept in English` : ""}${cleared ? `, ${cleared} cleared` : ""})`,
     });
     revalidatePath(`/admin/quizzes/${qid}`, "layout");
     return {

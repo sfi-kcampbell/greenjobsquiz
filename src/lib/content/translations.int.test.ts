@@ -128,6 +128,40 @@ describe.skipIf(!TEST_DATABASE_URL)("content: translations and languages (Postgr
     expect((await translationStatus(db, quizId, content)).es.stale).toBe(0);
   });
 
+  it("keeps texts in the original language on purpose: done, never stale, English on the page, carried everywhere", async () => {
+    await spanish();
+    const keep = (key: string) => readWorkingContent(db, quizId).then((c) => saveTranslations(db, quizId, "es", [{ key, text: "ignored", keepOriginal: true }], c));
+    const tools = `question:${q2}:title`;
+    let content = await readWorkingContent(db, quizId);
+    const before = (await translationStatus(db, quizId, content)).es;
+    expect(before).toMatchObject({ done: 6, stale: 0, kept: 0, pending: before.total - 6 });
+
+    expect(await keep(tools)).toEqual({ saved: 0, cleared: 0, kept: 1 });
+    content = await readWorkingContent(db, quizId);
+    expect(content.translations.es[tools]).toBe("");
+    expect((await translationEditor(db, quizId, "es", content)).find((f) => f.key === tools)).toMatchObject({ translation: "", keepOriginal: true, stale: false });
+    expect((await translationStatus(db, quizId, content)).es).toMatchObject({ done: 7, kept: 1, pending: before.total - 7 });
+    expect((await draftChanges(db, quizId))!.changes).toEqual(["Updated Spanish translations (1)"]);
+
+    // Changing the English doesn't ask for a review of a kept text.
+    const [q] = (await listQuestions(db, quizId)).filter((x) => x.id === q2);
+    await saveQuestion(db, quizId, question(q2, "Your tools?", q.answers.map((x) => [x.label, x.id, x.weights] as [string, number, Record<number, number>])));
+    content = await readWorkingContent(db, quizId);
+    expect((await translationStatus(db, quizId, content)).es).toMatchObject({ stale: 0, kept: 1 });
+
+    await publishVersion(db, quizId, "a@example.org");
+    expect((await es()).questions[1].title).toBe("Your tools?");
+
+    // Restore, export/import and duplicate keep the choice.
+    await translate("es", { [tools]: "" });
+    expect((await readWorkingContent(db, quizId)).translations.es[tools]).toBeUndefined();
+    await restoreToDraft(db, quizId, 2);
+    expect((await readWorkingContent(db, quizId)).translations.es[tools]).toBe("");
+    expect((await exportQuiz(db, quizId)).questions[1].translations).toEqual({ es: { title: "" } });
+    const copy = await readWorkingContent(db, await duplicateQuiz(db, quizId, "a@example.org"));
+    expect(copy.translations.es[`question:${copy.questions[1].id}:title`]).toBe("");
+  });
+
   it("records the language on the attempt and submission, keeps snapshots in English, and shows the result in it", async () => {
     await spanish();
     const quiz: PublicQuiz = await es();

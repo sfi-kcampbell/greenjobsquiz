@@ -97,7 +97,7 @@ export type QuizContent = {
     imageAlign: ImageAlign;
     position: number;
   }[];
-  /** Admins' translations (locale → "kind:id:field" → text); see ./localize. Older versions: none. */
+  /** Admins' translations (locale → "kind:id:field" → text; "" = use the original language); see ./localize. Older versions: none. */
   translations: Translations;
 };
 

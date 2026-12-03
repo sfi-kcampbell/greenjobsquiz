@@ -18,7 +18,7 @@ import { CodesSection } from "./codes-section";
 import { VersionsSection } from "./versions-section";
 import { draftChanges, listVersions, readWorkingContent } from "@/lib/content/versions";
 import { translationStatus } from "@/lib/content/translations";
-import { EXTRA_LOCALES } from "@/lib/i18n/locales";
+import { EXTRA_LOCALES, LOCALE_NAMES_EN } from "@/lib/i18n/locales";
 import { LanguagesForm } from "./languages-form";
 import { codeDayValues } from "@/lib/content/quiz-code-rules";
 import { listCodes, suggestCode } from "@/lib/content/quiz-codes";
@@ -46,6 +46,12 @@ export default async function QuizSettingsPage({ params }: PageProps<"/admin/qui
   const versions = await listVersions(db, quiz.id);
   const recent = await listAudit(db, { superAdmin: staff.role === "super_admin", quizId: quiz.id, pageSize: 8 });
   const translated = await translationStatus(db, quiz.id, await readWorkingContent(db, quiz.id));
+  // Offered languages with texts missing or needing review (a warning, not a block, on publish).
+  const translationGaps = EXTRA_LOCALES.filter((l) => quiz.languages.includes(l) && translated[l].pending > 0).map((l) => ({
+    language: LOCALE_NAMES_EN[l],
+    missing: translated[l].total - translated[l].done,
+    stale: translated[l].stale,
+  }));
   const bannerMeta = quiz.bannerMediaId ? await getMediaMeta(db, quiz.bannerMediaId) : null;
   const banner = bannerMeta
     ? { mediaId: bannerMeta.id, url: mediaUrl(bannerMeta.id), alt: quiz.bannerAlt ?? "", width: bannerMeta.width, height: bannerMeta.height }
@@ -93,6 +99,7 @@ export default async function QuizSettingsPage({ params }: PageProps<"/admin/qui
               : null
           }
           changes={draft?.changes ?? []}
+          translationGaps={translationGaps}
         />
       </section>
 

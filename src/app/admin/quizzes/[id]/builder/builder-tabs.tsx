@@ -13,7 +13,11 @@ const TABS = [
   { slug: "health", label: "Health" },
 ] as const;
 
-export function BuilderTabs({ quizId, healthCount }: { quizId: number; healthCount: number }) {
+/**
+ * The builder's tabs. Health shows its warning count; Translations shows "!"
+ * while an offered language has texts missing or needing review.
+ */
+export function BuilderTabs({ quizId, healthCount, translationsPending = 0 }: { quizId: number; healthCount: number; translationsPending?: number }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Builder" className="border-b border-border">
@@ -33,6 +37,18 @@ export function BuilderTabs({ quizId, healthCount }: { quizId: number; healthCou
                 }`}
               >
                 {tab.label}
+                {tab.slug === "translations" && translationsPending > 0 && (
+                  <span
+                    className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-800"
+                    title={`${translationsPending} ${translationsPending === 1 ? "text needs" : "texts need"} translating or review`}
+                  >
+                    <span aria-hidden="true">!</span>
+                    <span className="sr-only">
+                      {" "}
+                      ({translationsPending} {translationsPending === 1 ? "text needs" : "texts need"} translating or review)
+                    </span>
+                  </span>
+                )}
                 {tab.slug === "health" && healthCount > 0 && (
                   <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">
                     {healthCount}

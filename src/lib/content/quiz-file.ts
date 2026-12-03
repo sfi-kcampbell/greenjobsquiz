@@ -67,7 +67,7 @@ const MEDIA_REF = /\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 const key = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/i, "Keys must be short identifiers.");
 const html = z.string().max(20_000).nullable();
 const weights = z.record(key, z.number().min(-5).max(5));
-/** An item's translations: locale → field → text (older files have none). */
+/** An item's translations: locale → field → text ("" = use the original language; older files have none). */
 const itemTranslations = z
   .record(z.string().regex(/^[a-z]{2}$/), z.record(z.string().max(40), z.string().max(50_000)))
   .default({});
@@ -500,6 +500,11 @@ export async function importQuiz(
         for (const [field, raw] of Object.entries(fields)) {
           const source = english[field];
           if (!source || !(field in english)) continue;
+          // "" = the admin chose to keep the English.
+          if (raw === "") {
+            trRows.push({ quizId: quiz.id, locale, key: translationKey(kind, id, field), text: "", sourceHash: hashText(source) });
+            continue;
+          }
           // Images are media ids from the file: point them at the images just stored.
           const text =
             field === "imageMediaId"
