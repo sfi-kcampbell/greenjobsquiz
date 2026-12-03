@@ -69,6 +69,14 @@ describe("localizeContent", () => {
     expect(translationProgress(content, "es")).toEqual({ done: 4, total: 11 });
   });
 
+  it("shows the English for a text kept in the original language, and counts it as done", () => {
+    const next = structuredClone(content);
+    next.translations.es["answer:101:label"] = "";
+    expect(localizeContent(next, "es").questions[0].answers[1].label).toBe("Read");
+    expect(translationProgress(next, "es")).toEqual({ done: 5, total: 11 });
+    expect(diffContent(content, next)).toEqual(["Updated Spanish translations (1)"]);
+  });
+
   it("summarises translation changes per language in the draft's changes", () => {
     const next = structuredClone(content);
     next.translations.es["answer:101:label"] = "Leer";

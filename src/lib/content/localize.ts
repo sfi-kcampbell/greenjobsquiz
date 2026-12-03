@@ -4,12 +4,13 @@
  * page, the admin editor and tests share it.
  *
  * A translation's key is "kind:id:field", e.g. "question:12:title"; the quiz
- * itself is "quiz:0:title". Anything without a translation stays English.
+ * itself is "quiz:0:title". Anything without a translation stays English, and
+ * so does a text translated as "" (the admin chose "use original language").
  */
 import type { QuizContent } from "./versions";
 
 export type TranslationKind = "quiz" | "category" | "question" | "answer" | "response" | "group" | "subresponse";
-/** locale → key → text. */
+/** locale → key → text ("" = keep the English on purpose). */
 export type Translations = Record<string, Record<string, string>>;
 
 export type SourceField = {
@@ -115,9 +116,9 @@ export function localizeContent(content: QuizContent, locale: string | null | un
   };
 }
 
-/** How many of the content's translatable fields have a translation in `locale`. */
+/** How many of the content's translatable fields have a translation in `locale` (or are kept in English). */
 export function translationProgress(content: QuizContent, locale: string): { done: number; total: number } {
   const fields = sourceFields(content);
   const t = content.translations?.[locale] ?? {};
-  return { done: fields.filter((f) => t[f.key]).length, total: fields.length };
+  return { done: fields.filter((f) => f.key in t).length, total: fields.length };
 }

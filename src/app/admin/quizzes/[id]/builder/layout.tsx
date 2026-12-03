@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { StatusBadge } from "@/components/status-badge";
-import { draftChanges } from "@/lib/content/versions";
+import { translationStatus } from "@/lib/content/translations";
+import { draftChanges, readWorkingContent } from "@/lib/content/versions";
 import { db } from "@/lib/db/client";
 import { healthReport } from "@/lib/scoring/health";
 import { loadBundle, loadQuiz } from "../load";
@@ -11,6 +12,9 @@ export default async function BuilderLayout({ children, params }: LayoutProps<"/
   const healthCount = healthReport((await loadBundle(quiz.id)).health).warningCount;
   const draft = await draftChanges(db, quiz.id);
   const unpublished = draft !== null && draft.changes.length > 0;
+  // Texts missing or needing review, in the languages the quiz offers.
+  const status = quiz.languages.length ? await translationStatus(db, quiz.id, await readWorkingContent(db, quiz.id)) : {};
+  const translationsPending = quiz.languages.reduce((n, l) => n + (status[l]?.pending ?? 0), 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -35,7 +39,7 @@ export default async function BuilderLayout({ children, params }: LayoutProps<"/
           </Link>
         </div>
       </div>
-      <BuilderTabs quizId={quiz.id} healthCount={healthCount} />
+      <BuilderTabs quizId={quiz.id} healthCount={healthCount} translationsPending={translationsPending} />
       {children}
     </div>
   );

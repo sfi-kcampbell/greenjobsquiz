@@ -3,6 +3,13 @@
 import { useState, useTransition } from "react";
 import { restoreVersionAction, setQuizStatusAction } from "../actions";
 
+/** An offered language with texts still missing or needing review. */
+export type TranslationGap = { language: string; missing: number; stale: number };
+
+const texts = (n: number) => `${n} ${n === 1 ? "text" : "texts"}`;
+const gapSummary = (g: TranslationGap) =>
+  [g.missing > 0 && `${texts(g.missing)} missing`, g.stale > 0 && `${texts(g.stale)} needing review`].filter(Boolean).join(", ");
+
 export type LatestVersion = { number: number; publishedAt: string; publishedBy: string | null } | null;
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
@@ -15,6 +22,7 @@ export function PublishControl({
   pageUrl,
   latest,
   changes,
+  translationGaps = [],
 }: {
   quizId: number;
   status: "draft" | "published";
@@ -25,6 +33,8 @@ export function PublishControl({
   latest: LatestVersion;
   /** What the draft changes since `latest` (empty: nothing to publish). */
   changes: string[];
+  /** Offered languages that aren't fully translated (they show English where missing). */
+  translationGaps?: TranslationGap[];
 }) {
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -33,9 +43,12 @@ export function PublishControl({
   const pendingChanges = latest !== null && changes.length > 0;
 
   function confirmHealth(prompt: string) {
-    return window.confirm(
-      healthWarnings > 0 ? `Publish anyway? The Health tab shows ${healthWarnings} ${healthWarnings === 1 ? "warning" : "warnings"}.` : prompt,
-    );
+    const issues = [
+      healthWarnings > 0 && `The Health tab shows ${healthWarnings} ${healthWarnings === 1 ? "warning" : "warnings"}.`,
+      translationGaps.length > 0 &&
+        `Translations aren't finished: ${translationGaps.map((g) => `${g.language}: ${gapSummary(g)}`).join("; ")}. Missing texts show in English.`,
+    ].filter(Boolean);
+    return window.confirm(issues.length ? `Publish anyway?\n\n${issues.join("\n")}` : prompt);
   }
 
   function change(next: "draft" | "published") {
@@ -113,6 +126,25 @@ export function PublishControl({
             {changes.length > 12 && <li>…and {changes.length - 12} more</li>}
           </ul>
           <p className="text-amber-900">Try the draft in the builder&apos;s Simulate tab before publishing.</p>
+        </div>
+      )}
+
+      {(!published || pendingChanges) && translationGaps.length > 0 && (
+        <div className="flex flex-col gap-1 rounded-md border border-amber-600/40 bg-amber-50 p-3 text-amber-950">
+          <p className="font-semibold">Translations need attention</p>
+          <ul className="list-disc pl-5">
+            {translationGaps.map((g) => (
+              <li key={g.language}>
+                {g.language}: {gapSummary(g)}.
+              </li>
+            ))}
+          </ul>
+          <p>
+            You can still publish; missing texts show in English.{" "}
+            <a href={`/admin/quizzes/${quizId}/builder/translations`} className="underline underline-offset-4">
+              Open Translations
+            </a>
+          </p>
         </div>
       )}
 
