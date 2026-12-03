@@ -6,6 +6,7 @@ import { CSS } from "@dnd-kit/utilities";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { useSortSensors } from "@/components/builder/hooks";
+import { MAX_SUB_RESPONSES_PER_RESPONSE } from "@/lib/content/validation";
 import { setResponseSubResponsesAction } from "../../sub-responses/actions";
 
 type Group = { id: number; name: string };
@@ -58,6 +59,26 @@ export function SubResponsesPanel({
   }
 
   const toggle = (id: number, on: boolean) => setIds((cur) => (on ? [...cur, id] : cur.filter((x) => x !== id)));
+  /** Ticks the given items (in their order) up to the per-response limit, or unticks them all. */
+  const setMany = (list: Item[], on: boolean) => {
+    if (!on) {
+      const drop = new Set(list.map((x) => x.id));
+      setIds((cur) => cur.filter((x) => !drop.has(x)));
+      return;
+    }
+    const missing = list.filter((x) => !ids.includes(x.id)).map((x) => x.id);
+    const room = Math.max(0, MAX_SUB_RESPONSES_PER_RESPONSE - ids.length);
+    const added = missing.slice(0, room);
+    setIds((cur) => [...cur, ...added.filter((x) => !cur.includes(x))]);
+    setStatus(
+      added.length < missing.length
+        ? {
+            text: `A response can list at most ${MAX_SUB_RESPONSES_PER_RESPONSE} sub-responses; added the first ${added.length}.`,
+            error: true,
+          }
+        : null,
+    );
+  };
   /** Moves an item within its group; the other groups keep their places in the list. */
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
@@ -119,7 +140,27 @@ export function SubResponsesPanel({
             if (!shown.length) return null;
             return (
               <fieldset key={g.id} className="flex flex-col gap-1">
-                <legend className="font-medium">{g.name}</legend>
+                <legend className="sr-only">{g.name}</legend>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span aria-hidden className="font-medium">
+                    {g.name}
+                  </span>
+                  {(() => {
+                    const all = shown.every((x) => ids.includes(x.id));
+                    const filtered = shown.length < items.filter((x) => x.groupId === g.id).length;
+                    const label = all ? (filtered ? `Clear ${shown.length} shown` : "Clear all") : filtered ? `Select ${shown.length} shown` : "Select all";
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setMany(shown, !all)}
+                        className="rounded-md border border-border px-2 py-0.5 text-xs font-medium hover:bg-border/40"
+                      >
+                        {label}
+                        <span className="sr-only"> in {g.name}</span>
+                      </button>
+                    );
+                  })()}
+                </div>
                 <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
                   {shown.map((x) => (
                     <label key={x.id} className="flex items-center gap-2">
