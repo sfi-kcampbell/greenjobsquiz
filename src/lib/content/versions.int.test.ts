@@ -121,16 +121,21 @@ describe.skipIf(!TEST_DATABASE_URL)("drafts and versions (Postgres)", () => {
   });
 
   it("shared results show the latest published wording, never the draft", async () => {
-    await updateResponseDetails(db, quizId, forester, { title: "Forester", excerpt: "v1 words", bodyHtml: "<p>v1</p>", ctaUrl: null, ctaLabel: null, weights: { [outd]: 5 } });
+    await updateResponseDetails(db, quizId, forester, { title: "Forester", excerpt: "v1 words", bodyHtml: "<p>v1</p>", ctaUrl: null, ctaLabel: null, color: "#1f4d2b", weights: { [outd]: 5 } });
     await publish();
     const s = await saveAnswers(db, await live(), { tokenHash: null, entries: [{ questionId: q1, answerIds: [a.hike] }, { questionId: q2, answerIds: [a.saw] }] });
     const { shareToken } = await submit(db, await live(), { tokenHash: s.tokenHash });
-    expect((await getResultByShareToken(db, shareToken))!.match!.excerpt).toBe("v1 words");
+    expect((await getResultByShareToken(db, shareToken))!.match).toMatchObject({ excerpt: "v1 words", color: "#1f4d2b", textColor: "#1f4d2b" });
 
-    await updateResponseDetails(db, quizId, forester, { title: "Forester", excerpt: "draft words", bodyHtml: "<p>draft</p>", ctaUrl: null, ctaLabel: null, weights: { [outd]: 5 } });
+    await updateResponseDetails(db, quizId, forester, { title: "Forester", excerpt: "draft words", bodyHtml: "<p>draft</p>", ctaUrl: null, ctaLabel: null, color: null, weights: { [outd]: 5 } });
     expect((await getResultByShareToken(db, shareToken))!.match!.excerpt).toBe("v1 words");
     await publish();
-    expect((await getResultByShareToken(db, shareToken))!.match!.excerpt).toBe("draft words");
+    expect((await getResultByShareToken(db, shareToken))!.match).toMatchObject({ excerpt: "draft words", color: null, textColor: null });
+    expect((await draftChanges(db, quizId))!.changes).toEqual([]);
+
+    // Restoring version 1 brings its color back.
+    await restoreToDraft(db, quizId, 1);
+    expect((await listResponses(db, quizId)).find((r) => r.id === forester)!.color).toBe("#1f4d2b");
   });
 
   it("restores a version into the draft, recreating and archiving rows as needed", async () => {

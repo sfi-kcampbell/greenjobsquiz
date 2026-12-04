@@ -248,10 +248,15 @@ export const results = pgTable(
     imageUrl: text(),
     ctaUrl: text(),
     ctaLabel: text(),
+    /** Primary color (#rrggbb) for the result's box, headers, sub-response buttons and match bar; null = the default look. */
+    color: text(),
     position: integer().notNull().default(0),
     archivedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index("results_quiz_position").on(t.quizId, t.position)],
+  (t) => [
+    index("results_quiz_position").on(t.quizId, t.position),
+    check("results_color_hex", sql`${t.color} is null or ${t.color} ~ '^#[0-9a-f]{6}$'`),
+  ],
 );
 
 /** Sparse: zero weights are never stored. Range −5…+5. */

@@ -10,6 +10,7 @@ const response = (id: number, title: string, subResponseIds: number[]) => ({
   bodyHtml: "",
   ctaUrl: null,
   ctaLabel: null,
+  color: null,
   position: id,
   weights: {},
   subResponseIds,

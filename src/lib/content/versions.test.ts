@@ -13,7 +13,7 @@ const base: QuizContent = {
     { id: 10, title: "Weekend?", helpHtml: null, type: "single", minSelect: 1, maxSelect: 1, required: true, splitMulti: false, columns: 1, part: "scored", position: 0, answers: [{ id: 100, label: "Hike", bodyHtml: null, position: 0, weights: { "1": 3 } }] },
     { id: 11, title: "Tools?", helpHtml: null, type: "single", minSelect: 1, maxSelect: 1, required: true, splitMulti: false, columns: 1, part: "scored", position: 1, answers: [{ id: 110, label: "Saw", bodyHtml: null, position: 0, weights: { "1": 2 } }] },
   ],
-  responses: [{ id: 50, title: "Forester", excerpt: null, bodyHtml: "", ctaUrl: null, ctaLabel: null, position: 0, weights: { "1": 5 }, subResponseIds: [] }],
+  responses: [{ id: 50, title: "Forester", excerpt: null, bodyHtml: "", ctaUrl: null, ctaLabel: null, color: null, position: 0, weights: { "1": 5 }, subResponseIds: [] }],
   groups: [],
   subResponses: [],
   translations: {},
@@ -49,6 +49,17 @@ describe("diffContent", () => {
     const reordered = structuredClone(base);
     reordered.questions.reverse();
     expect(diffContent(base, reordered)).toEqual(["Reordered questions"]);
+  });
+});
+
+describe("diffContent: response colors", () => {
+  it("notes a color change separately, and older versions (no color) read as none", () => {
+    const next = structuredClone(base);
+    next.responses[0].color = "#2f6690";
+    expect(diffContent(base, next)).toEqual(["Changed the color for response “Forester”"]);
+    const older = structuredClone(base);
+    delete (older.responses[0] as { color?: string | null }).color;
+    expect(diffContent(older, base)).toEqual([]);
   });
 });
 

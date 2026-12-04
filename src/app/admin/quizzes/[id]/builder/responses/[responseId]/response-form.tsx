@@ -5,6 +5,7 @@ import { useUnsavedChangesWarning } from "@/components/builder/hooks";
 import { cellValue, formatWeight, WeightCell, type CategoryHeader } from "@/components/builder/weight-matrix";
 import { TextField } from "@/components/form-field";
 import { RichTextEditor } from "@/components/rich-text-editor";
+import { readableShade } from "@/lib/color";
 import type { ResponseView } from "@/lib/content/responses";
 import { WEIGHT_MAX } from "@/lib/content/validation";
 import { normalizeToSum } from "@/lib/scoring/vector";
@@ -16,8 +17,13 @@ type Form = {
   bodyHtml: string | null;
   ctaUrl: string;
   ctaLabel: string;
+  /** "" = no color (the default look). */
+  color: string;
   cells: Record<number, string>;
 };
+
+/** Offered when "Use a color" is first ticked. */
+const STARTER_COLOR = "#2f6690";
 
 function fromView(r: ResponseView): Form {
   const cells: Record<number, string> = {};
@@ -28,6 +34,7 @@ function fromView(r: ResponseView): Form {
     bodyHtml: r.bodyHtml || null,
     ctaUrl: r.ctaUrl ?? "",
     ctaLabel: r.ctaLabel ?? "",
+    color: r.color ?? "",
     cells,
   };
 }
@@ -70,6 +77,7 @@ export function ResponseForm({
       bodyHtml: form.bodyHtml,
       ctaUrl: form.ctaUrl,
       ctaLabel: form.ctaLabel,
+      color: form.color,
       weights: Object.fromEntries(categories.map((c) => [String(c.id), cellValue(form.cells[c.id])])),
     });
     setSaving(false);
@@ -167,6 +175,12 @@ export function ResponseForm({
               className="min-w-40 flex-1"
             />
           </fieldset>
+          <ColorField
+            value={form.color}
+            error={errors.color}
+            title={form.title || "Response"}
+            onChange={(color) => update({ color })}
+          />
         </div>
 
         {/* Category profile */}
@@ -241,5 +255,77 @@ export function ResponseForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * The response's primary color, with a preview of how the result uses it:
+ * border and 15% tint on the box, title and sub-response buttons in a
+ * readable shade, buttons with another 15%.
+ */
+function ColorField({
+  value,
+  error,
+  title,
+  onChange,
+}: {
+  value: string;
+  error?: string;
+  title: string;
+  onChange: (color: string) => void;
+}) {
+  const [last, setLast] = useState(value || STARTER_COLOR);
+  const on = Boolean(value);
+  const text = on ? readableShade(value) : undefined;
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-sm font-medium">Color (optional)</legend>
+      <p id="resp-color-hint" className="text-xs text-muted">
+        Used on the result for this response&apos;s border, headings, sub-response buttons and match bar, with a light tint behind it.
+        Text uses a darker shade when needed so it stays readable.
+      </p>
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="flex flex-col gap-2 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={on}
+              aria-describedby="resp-color-hint"
+              onChange={(e) => onChange(e.target.checked ? last : "")}
+            />
+            Use a color
+          </label>
+          {on && (
+            <label className="flex items-center gap-2">
+              <input
+                type="color"
+                id="resp-color"
+                value={value}
+                onChange={(e) => {
+                  setLast(e.target.value);
+                  onChange(e.target.value);
+                }}
+                aria-invalid={error ? true : undefined}
+                className="h-9 w-12 cursor-pointer rounded-md border border-border bg-surface p-1"
+              />
+              Color <code className="text-muted">{value}</code>
+            </label>
+          )}
+          {error && <p className="text-danger">{error}</p>}
+        </div>
+        <div
+          aria-hidden
+          data-testid="color-preview"
+          className={`pltq-response flex min-w-56 flex-1 flex-col gap-2 rounded-lg border border-border bg-surface p-3 text-sm ${on ? "pltq-accent" : ""}`}
+          style={on ? ({ "--pltq-accent": value, "--pltq-accent-text": text } as React.CSSProperties) : undefined}
+        >
+          <span className="pltq-response-title font-semibold">{title}</span>
+          <span className="pltq-match-bar meter-track block h-1.5 max-w-40 overflow-hidden rounded-full bg-border">
+            <span className="meter-fill block h-full w-3/4 rounded-full" />
+          </span>
+          <span className="pltq-sub-response rounded-md border border-border bg-surface px-3 py-1.5 font-medium">Sub-response</span>
+        </div>
+      </div>
+    </fieldset>
   );
 }

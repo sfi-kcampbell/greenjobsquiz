@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { readableShade } from "@/lib/color";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createCategory } from "@/lib/content/categories";
 import { saveQuestion } from "@/lib/content/questions";
@@ -68,7 +69,7 @@ describe.skipIf(!TEST_DATABASE_URL)("public: structure and sessions (Postgres)",
       db,
       quizId,
       forester,
-      responseDetailsInput.parse({ title: "Forester", excerpt: "Trees!", bodyHtml: "<p><strong>Forests</strong></p>", ctaUrl: "https://example.org", ctaLabel: "More", weights: { [outd]: 5 } }),
+      responseDetailsInput.parse({ title: "Forester", excerpt: "Trees!", bodyHtml: "<p><strong>Forests</strong></p>", ctaUrl: "https://example.org", ctaLabel: "More", color: "#F2C200", weights: { [outd]: 5 } }),
     );
     await setQuizStatus(db, quizId, "published");
     quiz = (await getPublishedQuiz(db, { id: quizId }))!;
@@ -209,9 +210,12 @@ describe.skipIf(!TEST_DATABASE_URL)("public: structure and sessions (Postgres)",
     expect(payload).toMatchObject({
       quiz: { id: quizId, slug: "green-jobs", deliveryMode: "hosted" },
       status: "scored",
-      match: { resultId: forester, title: "Forester", bodyHtml: "<p><strong>Forests</strong></p>", ctaUrl: "https://example.org", percent: 100 },
-      runnersUp: [{ resultId: analyst, title: "Analyst", percent: 0 }],
+      match: { resultId: forester, title: "Forester", bodyHtml: "<p><strong>Forests</strong></p>", ctaUrl: "https://example.org", percent: 100, color: "#f2c200" },
+      runnersUp: [{ resultId: analyst, title: "Analyst", percent: 0, color: null, textColor: null }],
     });
+    // Yellow is too light for text: the text shade is darker, and readable on the tinted button.
+    expect(payload!.match!.textColor).toBe(readableShade("#f2c200"));
+    expect(payload!.match!.textColor).not.toBe("#f2c200");
     expect(Object.values(payload!.scores).map((x) => x.label)).toEqual(["Outdoors", "Analytical"]);
     const [outdoors, analytical] = Object.values(payload!.scores);
     expect(outdoors.percent).toBeGreaterThan(0);

@@ -17,6 +17,8 @@ export type ResponseView = {
   bodyHtml: string;
   ctaUrl: string | null;
   ctaLabel: string | null;
+  /** #rrggbb, or null for the default look. */
+  color: string | null;
   position: number;
   /** categoryId → weight; zero weights are absent. */
   weights: Record<number, number>;
@@ -42,6 +44,7 @@ function toView(r: typeof results.$inferSelect, weights: Record<number, number>)
     bodyHtml: r.bodyHtml,
     ctaUrl: r.ctaUrl,
     ctaLabel: r.ctaLabel,
+    color: r.color,
     position: r.position,
     weights,
   };
@@ -139,6 +142,7 @@ export async function updateResponseDetails(
         bodyHtml: sanitizeRichText(input.bodyHtml) ?? "",
         ctaUrl: input.ctaUrl,
         ctaLabel: input.ctaLabel,
+        color: input.color,
       })
       .where(and(eq(results.id, id), eq(results.quizId, quizId), isNull(results.archivedAt)))
       .returning({ id: results.id });

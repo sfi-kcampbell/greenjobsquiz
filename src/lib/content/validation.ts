@@ -238,6 +238,13 @@ export const responseDetailsInput = z
       .trim()
       .max(60, "Keep the button label under 60 characters.")
       .transform((v) => v || null),
+    /** Optional primary color; empty = none. */
+    color: z
+      .string()
+      .trim()
+      .default("")
+      .refine((v) => v === "" || /^#[0-9a-fA-F]{6}$/.test(v), "Pick a color.")
+      .transform((v) => (v ? v.toLowerCase() : null)),
     weights: responseWeights,
   })
   .superRefine((r, ctx) => {
