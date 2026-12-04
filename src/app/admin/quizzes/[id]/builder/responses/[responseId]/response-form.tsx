@@ -260,8 +260,8 @@ export function ResponseForm({
 
 /**
  * The response's primary color, with a preview of how the result uses it:
- * border and 10% tint on the box, title and sub-response buttons in a
- * readable shade, buttons with another 10%.
+ * border and 7% tint on the box, title and sub-response buttons in a
+ * readable shade, buttons with another 7%.
  */
 function ColorField({
   value,

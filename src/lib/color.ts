@@ -44,12 +44,12 @@ export function mixOver(hex: string, alpha: number, base = "#ffffff"): string {
 }
 
 /** The default tint behind a colored response (box, then buttons on top). */
-export const ACCENT_TINT = 0.1;
+export const ACCENT_TINT = 0.07;
 
 /**
  * Where text in a response's color sits on the darkest background: an open
- * (or hovered) sub-response button — its 80% highlight on the button's 10% tint,
- * inside the response box's 10%. Matches --pltq-accent-tint in globals.css.
+ * (or hovered) sub-response button — its 80% highlight on the button's 7% tint,
+ * inside the response box's 7%. Matches --pltq-accent-tint in globals.css.
  */
 export function accentBackground(hex: string): string {
   const box = mixOver(hex, ACCENT_TINT);

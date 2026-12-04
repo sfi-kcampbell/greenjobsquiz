@@ -170,12 +170,12 @@ body {
 }
 
 /* A response's primary color (set per response in the builder): the result box
-   gets it as a border and a 10% tint, headers and sub-response buttons use a
-   readable shade of it, and sub-response buttons add another 10% on top.
-   The tint is --pltq-accent-tint (10% by default; a quiz's custom CSS can change it).
+   gets it as a border and a 7% tint, headers and sub-response buttons use a
+   readable shade of it, and sub-response buttons add another 7% on top.
+   The tint is --pltq-accent-tint (7% by default; a quiz's custom CSS can change it).
    Variables come inline from the result; custom CSS can override any of it. */
 .pltq-accent {
-  --pltq-accent-tint: 10%;
+  --pltq-accent-tint: 7%;
   border-color: var(--pltq-accent);
   background-color: color-mix(in srgb, var(--pltq-accent) var(--pltq-accent-tint), var(--surface));
 }
