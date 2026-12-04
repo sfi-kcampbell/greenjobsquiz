@@ -168,3 +168,59 @@ body {
 .rich-text img.ProseMirror-selectednode {
   outline: 2px solid var(--brand);
 }
+
+/* A response's primary color (set per response in the builder): the result box
+   gets it as a border and a 7% tint, headers and sub-response buttons use a
+   readable shade of it, and sub-response buttons add another 7% on top.
+   The tint is --pltq-accent-tint (7% by default; a quiz's custom CSS can change it).
+   Variables come inline from the result; custom CSS can override any of it. */
+.pltq-accent {
+  --pltq-accent-tint: 7%;
+  border-color: var(--pltq-accent);
+  background-color: color-mix(in srgb, var(--pltq-accent) var(--pltq-accent-tint), var(--surface));
+}
+.pltq-accent .pltq-response-title,
+.pltq-accent .pltq-match-percent,
+.pltq-accent .pltq-runner-up-title,
+.pltq-accent .pltq-sub-response-heading {
+  color: var(--pltq-accent-text);
+}
+.pltq-accent .pltq-sub-response:not(.pltq-sub-response-compact) {
+  border-color: var(--pltq-accent);
+  background-color: color-mix(in srgb, var(--pltq-accent) var(--pltq-accent-tint), transparent);
+  color: var(--pltq-accent-text);
+}
+.pltq-accent .pltq-sub-response-toggle:hover,
+.pltq-accent .pltq-sub-response-toggle[aria-expanded="true"] {
+  background-color: color-mix(in srgb, var(--pltq-accent) calc(var(--pltq-accent-tint) * 0.8), transparent);
+}
+.pltq-accent .pltq-sub-response-toggle:focus-visible {
+  outline-color: var(--pltq-accent-text);
+}
+.pltq-accent .pltq-sub-response-details {
+  border-color: color-mix(in srgb, var(--pltq-accent) 40%, transparent);
+  color: var(--foreground);
+}
+.pltq-accent .pltq-sub-response-details .text-muted {
+  color: var(--foreground);
+}
+.pltq-accent .pltq-sub-response-compact {
+  color: var(--pltq-accent-text);
+}
+.pltq-match-bar .meter-fill {
+  background-color: var(--pltq-accent, var(--brand));
+}
+@media print {
+  .pltq-accent,
+  .pltq-accent .pltq-sub-response:not(.pltq-sub-response-compact) {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    border-color: var(--pltq-accent) !important;
+  }
+  .pltq-accent {
+    background-color: color-mix(in srgb, var(--pltq-accent) var(--pltq-accent-tint), #fff) !important;
+  }
+  .pltq-accent .pltq-sub-response:not(.pltq-sub-response-compact) {
+    background-color: color-mix(in srgb, var(--pltq-accent) var(--pltq-accent-tint), transparent) !important;
+  }
+}

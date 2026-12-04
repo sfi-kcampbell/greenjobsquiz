@@ -77,6 +77,8 @@ export type QuizContent = {
     bodyHtml: string;
     ctaUrl: string | null;
     ctaLabel: string | null;
+    /** Primary color (#rrggbb) on the result; null = the default look (older versions: null). */
+    color: string | null;
     position: number;
     weights: Weights;
     /** The sub-responses it lists, in its order. */
@@ -150,6 +152,7 @@ export async function readWorkingContent(db: Executor, quizId: number): Promise<
       bodyHtml: r.bodyHtml,
       ctaUrl: r.ctaUrl,
       ctaLabel: r.ctaLabel,
+      color: r.color,
       position: r.position,
       weights: strKeys(r.weights),
       subResponseIds: links.filter((l) => l.resultId === r.id).map((l) => l.subResponseId),
@@ -301,9 +304,10 @@ export function diffContent(from: QuizContent, to: QuizContent): string[] {
     const old = fr.get(r.id);
     if (!old) out.push(`Added response ${quote(r.title)}`);
     else {
-      const { weights: ow, position: _op, subResponseIds: os, ...oText } = old;
-      const { weights: nw, position: _np, subResponseIds: ns, ...nText } = r;
+      const { weights: ow, position: _op, subResponseIds: os, color: oc, ...oText } = old;
+      const { weights: nw, position: _np, subResponseIds: ns, color: nc, ...nText } = r;
       if (canonical(oText) !== canonical(nText)) out.push(`Edited response ${quote(r.title)}`);
+      if ((oc ?? null) !== (nc ?? null)) out.push(`Changed the color for response ${quote(r.title)}`);
       if (!weightsEqual(ow, nw)) out.push(`Changed the weights for response ${quote(r.title)}`);
       if ((os ?? []).join() !== (ns ?? []).join()) out.push(`Changed the sub-responses for response ${quote(r.title)}`);
     }
@@ -367,7 +371,7 @@ function asVersion(row: typeof quizVersions.$inferSelect): VersionRow {
       ...content,
       scoring: { ...content.scoring, subResponseLimit: content.scoring.subResponseLimit ?? 3 },
       questions: content.questions.map((q) => ({ ...q, part: q.part ?? "scored", columns: q.columns ?? 1 })),
-      responses: content.responses.map((r) => ({ ...r, subResponseIds: r.subResponseIds ?? [] })),
+      responses: content.responses.map((r) => ({ ...r, color: r.color ?? null, subResponseIds: r.subResponseIds ?? [] })),
       groups: content.groups ?? [],
       subResponses: (content.subResponses ?? []).map((x) => ({
         ...x,
@@ -569,7 +573,7 @@ export async function restoreToDraft(db: Database, quizId: number, number: numbe
       }
     }
     for (const r of c.responses) {
-      const values = { title: r.title, excerpt: r.excerpt, bodyHtml: r.bodyHtml, ctaUrl: r.ctaUrl, ctaLabel: r.ctaLabel, position: r.position, archivedAt: null };
+      const values = { title: r.title, excerpt: r.excerpt, bodyHtml: r.bodyHtml, ctaUrl: r.ctaUrl, ctaLabel: r.ctaLabel, color: r.color ?? null, position: r.position, archivedAt: null };
       const done = await tx.update(results).set(values).where(and(eq(results.id, r.id), eq(results.quizId, quizId))).returning({ id: results.id });
       if (!done.length) await tx.insert(results).overridingSystemValue().values({ id: r.id, quizId, ...values });
     }

@@ -73,6 +73,7 @@ describe.skipIf(!TEST_DATABASE_URL)("quiz files, duplicate and audit (Postgres)"
       bodyHtml: "<p>About</p>",
       ctaUrl: "https://example.org/forester",
       ctaLabel: "Learn more",
+      color: "#2f6690",
       weights: { [outd]: 5 },
     });
     await updateQuizScoring(db, quizId, { runnersUpCount: 1, normalizePerCategory: false, defaultResultId: forester });
@@ -85,6 +86,7 @@ describe.skipIf(!TEST_DATABASE_URL)("quiz files, duplicate and audit (Postgres)"
     expect(file.categories.map((c) => c.key)).toEqual(["c1", "c2"]);
     expect(Object.keys(file.images)).toEqual([imageId]);
     expect(file.quiz.defaultResponse).toBe("r1");
+    expect(file.responses.map((r) => r.color)).toEqual(["#2f6690", null]);
 
     // Through JSON text, like a real download and upload.
     const copyId = await importQuiz(db, parseQuizFile(JSON.stringify(file)), { createdBy: "b@example.org" });

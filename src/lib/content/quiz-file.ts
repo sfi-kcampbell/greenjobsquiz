@@ -146,6 +146,8 @@ const fileSchema = z
           bodyHtml: html,
           ctaUrl: z.string().nullable(),
           ctaLabel: z.string().nullable(),
+          /** #rrggbb or null (older files have none). */
+          color: z.string().nullable().default(null),
           weights,
           /** Keys of the sub-responses it lists, in order. */
           subResponses: z.array(key).max(MAX_SUB_RESPONSES_PER_RESPONSE).default([]),
@@ -353,6 +355,7 @@ export async function exportQuiz(db: Executor, quizId: number): Promise<QuizFile
       bodyHtml: r.bodyHtml || null,
       ctaUrl: r.ctaUrl,
       ctaLabel: r.ctaLabel,
+      color: r.color,
       weights: weightsOf(rw.filter((w) => w.resultId === r.id)),
       subResponses: subLinks.filter((l) => l.resultId === r.id && subKey.has(l.subResponseId)).map((l) => subKey.get(l.subResponseId)!),
       translations: trOf("response", r.id),
@@ -428,7 +431,7 @@ export async function importQuiz(
     return parsed.success ? { ...c, ...parsed.data } : fail(`category "${c.name}": ${parsed.error.issues[0].message}`);
   });
   const responsesIn = file.responses.map((r) => {
-    const parsed = responseDetailsInput.safeParse({ ...r, excerpt: r.excerpt ?? "", ctaUrl: r.ctaUrl ?? "", ctaLabel: r.ctaLabel ?? "", weights: {} });
+    const parsed = responseDetailsInput.safeParse({ ...r, excerpt: r.excerpt ?? "", ctaUrl: r.ctaUrl ?? "", ctaLabel: r.ctaLabel ?? "", color: r.color ?? "", weights: {} });
     return parsed.success ? { ...r, ...parsed.data, weights: r.weights } : fail(`response "${r.title}": ${parsed.error.issues[0].message}`);
   });
   for (const q of file.questions) {
@@ -573,6 +576,7 @@ export async function importQuiz(
           bodyHtml: rich(r.bodyHtml) ?? "",
           ctaUrl: r.ctaUrl,
           ctaLabel: r.ctaLabel,
+          color: r.color,
           position: i,
         })
         .returning({ id: results.id });

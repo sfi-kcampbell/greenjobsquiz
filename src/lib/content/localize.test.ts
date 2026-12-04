@@ -26,7 +26,7 @@ const content: QuizContent = {
       ],
     },
   ],
-  responses: [{ id: 50, title: "Forester", excerpt: "Trees", bodyHtml: "<p>Forests</p>", ctaUrl: "https://example.org", ctaLabel: "More", position: 0, weights: { "1": 5 }, subResponseIds: [] }],
+  responses: [{ id: 50, title: "Forester", excerpt: "Trees", bodyHtml: "<p>Forests</p>", ctaUrl: "https://example.org", ctaLabel: "More", color: null, position: 0, weights: { "1": 5 }, subResponseIds: [] }],
   groups: [],
   subResponses: [],
   translations: { es: { "quiz:0:title": "Empleos verdes", "question:10:title": "¿Fin de semana?", "answer:100:label": "Caminata", "category:1:name": "Aire libre" } },

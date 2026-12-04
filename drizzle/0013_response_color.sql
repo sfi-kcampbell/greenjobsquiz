@@ -1,0 +1,2 @@
+ALTER TABLE "results" ADD COLUMN "color" text;--> statement-breakpoint
+ALTER TABLE "results" ADD CONSTRAINT "results_color_hex" CHECK ("results"."color" is null or "results"."color" ~ '^#[0-9a-f]{6}$');

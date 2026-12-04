@@ -29,6 +29,8 @@ type Row = {
   key: string;
   id: number | null;
   title: string;
+  /** The response's primary color (set on its own page), shown as a dot. */
+  color?: string | null;
   /** categoryId → cell text. */
   cells: Record<number, string>;
   dirty: boolean;
@@ -42,7 +44,7 @@ type Row = {
 function fromServer(r: ResponseView, key = `r${r.id}`): Row {
   const cells: Record<number, string> = {};
   for (const [categoryId, weight] of Object.entries(r.weights)) cells[Number(categoryId)] = String(weight);
-  return { key, id: r.id, title: r.title, cells, dirty: false, rev: 0, saving: false, errors: {} };
+  return { key, id: r.id, title: r.title, color: r.color, cells, dirty: false, rev: 0, saving: false, errors: {} };
 }
 
 function merge(rows: Row[], server: ResponseView[], saved?: { key: string; id: number; rev: number }): Row[] {
@@ -393,6 +395,11 @@ function ResponseRow({
       </td>
       <td className="sticky left-0 z-[5] bg-surface px-2 py-2">
         <div className="flex items-center gap-1.5">
+          {row.color && (
+            <span className="size-3 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: row.color }} title={`Color ${row.color}`}>
+              <span className="sr-only">Color {row.color}.</span>
+            </span>
+          )}
           {duplicate && (
             <span className="text-amber-700" title="Nearly the same profile as another response">
               ⚠<span className="sr-only">Nearly the same profile as another response.</span>

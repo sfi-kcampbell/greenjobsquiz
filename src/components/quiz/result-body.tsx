@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 import type { ResultPayload } from "@/lib/public/sessions";
-import { RunnerUpCard, SubResponses } from "./result-details";
+import { accent, MatchBar, RunnerUpCard, SubResponses } from "./result-details";
 import { RichHtml } from "./rich-html";
 import { messagesFor } from "@/lib/i18n";
 
@@ -14,10 +14,15 @@ export function ResultBody({ result, headingRef }: { result: ResultPayload; head
   const m = messagesFor(result.locale);
   const { match } = result;
   const scores = Object.entries(result.scores).sort((a, b) => b[1].percent - a[1].percent);
+  const look = match ? accent(match) : { className: "" };
 
   return (
     <>
-      <section aria-labelledby="result-title" className="pltq-response flex flex-col gap-4 rounded-xl border border-border bg-surface p-6">
+      <section
+        aria-labelledby="result-title"
+        className={`pltq-response flex flex-col gap-4 rounded-xl border border-border bg-surface p-6 ${look.className}`}
+        style={look.style}
+      >
         <p className="text-sm font-medium uppercase tracking-wide text-muted">{m.bestMatch}</p>
         {match ? (
           <>
@@ -25,9 +30,12 @@ export function ResultBody({ result, headingRef }: { result: ResultPayload; head
               {match.title}
             </h2>
             {match.percent !== null && !result.isFallback && (
-              <p className="text-lg">
-                <strong className="text-brand">{m.percentMatch(match.percent)}</strong>
-              </p>
+              <div className="flex flex-col gap-1.5">
+                <p className="text-lg">
+                  <strong className="pltq-match-percent text-brand">{m.percentMatch(match.percent)}</strong>
+                </p>
+                <MatchBar percent={match.percent} className="max-w-sm" />
+              </div>
             )}
             {result.isClose && (
               <p className="text-muted">{m.itWasClose}</p>

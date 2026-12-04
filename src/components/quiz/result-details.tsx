@@ -1,12 +1,30 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import type { SubResponseItem, SubResponseList } from "@/lib/content/sub-response-list";
 import { messagesFor } from "@/lib/i18n";
 import type { ResultPayload } from "@/lib/public/sessions";
 import { RichHtml } from "./rich-html";
 
 type RunnerUp = ResultPayload["runnersUp"][number];
+
+/**
+ * A response's primary color as CSS variables (see .pltq-accent in globals.css):
+ * a tinted box and border, headers and sub-response buttons in a readable shade.
+ */
+export function accent(r: { color: string | null; textColor: string | null }): { className: string; style?: CSSProperties } {
+  if (!r.color) return { className: "" };
+  return { className: "pltq-accent", style: { "--pltq-accent": r.color, "--pltq-accent-text": r.textColor ?? r.color } as CSSProperties };
+}
+
+/** A thin bar for a % match, in the response's color (the % itself is in the text). */
+export function MatchBar({ percent, className = "" }: { percent: number; className?: string }) {
+  return (
+    <span aria-hidden className={`pltq-match-bar meter-track block h-1.5 overflow-hidden rounded-full bg-border ${className}`}>
+      <span className="meter-fill block h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, percent))}%` }} />
+    </span>
+  );
+}
 
 /** ▸ / ▾, for a toggle's open state (aria-expanded says it to screen readers). */
 const Chevron = ({ open }: { open: boolean }) => (
@@ -26,12 +44,14 @@ export function RunnerUpCard({ runnerUp: r, locale }: { runnerUp: RunnerUp; loca
   const hasDetails = Boolean(r.bodyHtml || (r.ctaUrl && r.ctaLabel) || r.subResponses.some((g) => g.items.length));
   const header = (
     <>
-      <span className="font-semibold">{r.title}</span>
+      <span className="pltq-runner-up-title font-semibold">{r.title}</span>
       <span className="ml-auto text-sm text-muted tabular-nums">{m.percentMatch(r.percent)}</span>
+      <MatchBar percent={r.percent} className="basis-full" />
     </>
   );
+  const a = accent(r);
   return (
-    <li className="pltq-runner-up rounded-lg border border-border bg-surface p-4">
+    <li className={`pltq-runner-up rounded-lg border border-border bg-surface p-4 ${a.className}`} style={a.style}>
       {hasDetails ? (
         <button
           type="button"
@@ -97,13 +117,13 @@ export function SubResponses({
     <div className={`pltq-sub-responses flex flex-col ${compact ? "mt-2 gap-2 text-sm" : "mt-2 gap-4"}`}>
       {lists.map((list) => (
         <div key={list.group} className="pltq-sub-response-group flex flex-col gap-1">
-          <Heading className={compact ? "font-medium text-muted" : headingLevel === "h4" ? "font-semibold" : "text-lg font-semibold"}>
+          <Heading className={`pltq-sub-response-heading ${compact ? "font-medium text-muted" : headingLevel === "h4" ? "font-semibold" : "text-lg font-semibold"}`}>
             {list.group}
           </Heading>
           <ul className={compact ? "flex flex-wrap gap-x-3 gap-y-1" : "flex flex-col gap-2"}>
             {list.items.map((item, i) =>
               compact ? (
-                <li key={`${item.title}-${i}`} className="pltq-sub-response">
+                <li key={`${item.title}-${i}`} className="pltq-sub-response pltq-sub-response-compact">
                   {item.title}
                 </li>
               ) : (

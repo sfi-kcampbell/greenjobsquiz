@@ -9,6 +9,7 @@ import { loadScoringBundle } from "@/lib/content/scoring-model";
 import { bundleFromContent, existingResultIds, getVersionById, latestVersion } from "@/lib/content/versions";
 import type { Database, Executor, Tx } from "@/lib/db/create";
 import { media, quizSessions, quizVersions, quizzes, results, submissionAnswers, submissions } from "@/lib/db/schema";
+import { readableShade } from "@/lib/color";
 import { sanitizeRichText } from "@/lib/sanitize/rich-text";
 import { score, toPercentage, type Selection } from "@/lib/scoring/engine";
 import { PublicError } from "./errors";
@@ -536,6 +537,9 @@ export type ResultPayload = {
     excerpt: string | null;
     ctaUrl: string | null;
     ctaLabel: string | null;
+    /** The response's primary color (#rrggbb), and a shade of it for text; null = the default look. */
+    color: string | null;
+    textColor: string | null;
     percent: number | null;
     raw: number | null;
     /** All the sub-responses it lists, by group. */
@@ -550,6 +554,8 @@ export type ResultPayload = {
     bodyHtml: string | null;
     ctaUrl: string | null;
     ctaLabel: string | null;
+    color: string | null;
+    textColor: string | null;
     percent: number;
     raw: number;
     subResponses: SubResponseList;
@@ -628,6 +634,8 @@ export async function getResultByShareToken(db: Executor, shareToken: string, op
   const content = new Map(current.map((r) => [r.id, r]));
   const runnersUpCount = latest?.content.scoring.runnersUpCount ?? quiz.runnersUpCount;
 
+  const accent = (color: string | null | undefined) => (color ? { color, textColor: readableShade(color) } : { color: null, textColor: null });
+
   let match: ResultPayload["match"] = null;
   if (submission.resultId !== null || submission.resultTitle) {
     const c = submission.resultId !== null ? content.get(submission.resultId) : undefined;
@@ -638,6 +646,7 @@ export async function getResultByShareToken(db: Executor, shareToken: string, op
       excerpt: c?.excerpt ?? null,
       ctaUrl: c?.ctaUrl ?? null,
       ctaLabel: c?.ctaLabel ?? null,
+      ...accent(c?.color),
       percent: submission.rawSimilarity === null ? null : toPercentage(submission.rawSimilarity),
       raw: submission.rawSimilarity,
       subResponses: latest && submission.resultId !== null ? await publicSubResponses(db, subResponsesFor(latest.content, submission.resultId)) : [],
@@ -656,6 +665,7 @@ export async function getResultByShareToken(db: Executor, shareToken: string, op
           bodyHtml: sanitizeRichText(c?.bodyHtml, { external: true }),
           ctaUrl: c?.ctaUrl ?? null,
           ctaLabel: c?.ctaLabel ?? null,
+          ...accent(c?.color),
           percent: toPercentage(r.raw),
           raw: r.raw,
           subResponses: latest ? await publicSubResponses(db, subResponsesFor(latest.content, r.resultId, limit)) : [],
